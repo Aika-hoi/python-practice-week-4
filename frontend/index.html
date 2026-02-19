@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Мой Список Задач</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f0f2f5; display: flex; justify-content: center; padding: 50px; }
+        .container { background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); width: 100%; max-width: 400px; }
+        h2 { text-align: center; color: #333; }
+        input { width: 100%; padding: 10px; margin-bottom: 10px; border: 1px solid #ddd; border-radius: 6px; box-sizing: border-box; }
+        button { width: 100%; padding: 10px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; transition: 0.3s; }
+        .btn-login { background-color: #007bff; color: white; }
+        .btn-add { background-color: #28a745; color: white; margin-bottom: 20px; }
+        .btn-del { background-color: #ff4d4d; color: white; width: auto; padding: 5px 10px; font-size: 12px; }
+        ul { list-style: none; padding: 0; }
+        li { background: #f9f9f9; margin-bottom: 8px; padding: 12px; border-radius: 6px; display: flex; justify-content: space-between; align-items: center; border: 1px solid #eee; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div id="authSection">
+        <h2>Вход</h2>
+        <input type="text" id="username" placeholder="Логин">
+        <input type="password" id="password" placeholder="Пароль">
+        <button class="btn-login" onclick="login()">Войти</button>
+    </div>
+
+    <div id="mainSection" class="hidden">
+        <h2>Мои задачи</h2>
+        <input type="text" id="taskTitle" placeholder="Что нужно сделать?">
+        <button class="btn-add" onclick="addTask()">Добавить задачу</button>
+        <ul id="taskList"></ul>
+        <button style="background:none; color:#999; font-size:12px;" onclick="logout()">Выйти из аккаунта</button>
+    </div>
+</div>
+
+<script>
+    const API = "http://localhost:8000";
+
+    // Проверка авторизации при загрузке
+    function checkAuth() {
+        if (localStorage.getItem("token")) {
+            document.getElementById("authSection").classList.add("hidden");
+            document.getElementById("mainSection").classList.remove("hidden");
+            loadTasks();
+        }
+    }
+
+    // Вход
+    async function login() {
+        const formData = new FormData();
+        formData.append('username', document.getElementById("username").value);
+        formData.append('password', document.getElementById("password").value);
+
+        const res = await fetch(`${API}/token`, { method: "POST", body: formData });
+        if (res.ok) {
+            const data = await res.json();
+            localStorage.setItem("token", data.access_token);
+            checkAuth();
+        } else {
+            alert("Ошибка входа! Проверь логин/пароль или запущен ли Docker.");
+        }
+    }
+
+    // Загрузка задач
+    async function loadTasks() {
+        const res = await fetch(`${API}/tasks`, {
+            headers: { "Authorization": `Bearer ${localStorage.getItem("token")}` }
+        });
+        if (res.ok) {
+            const tasks = await res.json();
+            const list = document.getElementById("taskList");
+            list.innerHTML = tasks.map(t => `
+                <li>
+                    <span>${t.title}</span>
+                    <button class="btn-del" onclick="deleteTask(${t.id})">Удалить</button>
+                </li>
+            `).join('');
+        }
+    }
+
+    // Добавление задачи
+    async function addTask() {
+        const titleInput = document.getElementById("taskTitle");
+        if (!titleInput.value) return;
+
+        const res = await fetch(`${API}/tasks`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Authorization": `Bearer ${localStorage.getItem("token")}`
+            },
+            body: JSON.stringify({ title: titleInput.value, description: "" })
+        });
+
+        if (res.ok) {
+            titleInput.value = "";
+            loadTasks();
+        }
+    }
+
+    // Удаление задачи
+    async function deleteTask(id) {
+        const res = await fetch(`${API}/tasks/${id}`, {
+            method: "DELETE",
+            headers: { "Authorization": `Bearer ${localStorage.getItem("token")}` }
+        });
+        if (res.ok) {
+            loadTasks();
+        }
+    }
+
+    // Выход
+    function logout() {
+        localStorage.removeItem("token");
+        location.reload();
+    }
+
+    checkAuth();
+</script>
+
+</body>
+</html>
